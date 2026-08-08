@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'TABLETTSHIRT™ — The Pocket-Sized Wardrobe',
     description: 'Ultra-compact compressed t-shirt expanding in seconds with water.',
-    images: ['/product/tshirt_tablet_cutout.png'],
+    images: ['/desktopproductvid/frame_240.jpg'],
   },
 }
 

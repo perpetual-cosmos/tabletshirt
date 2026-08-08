@@ -3,11 +3,10 @@
 import React, { useRef, useEffect, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { EditorialStoryOverlay } from '@/components/ui/EditorialStoryOverlay'
 
 interface ImageSequenceCanvasProps {
   totalFrames?: number
-  onBookInAdvance?: () => void
-  onInterested?: () => void
 }
 
 export function ImageSequenceCanvas({
@@ -17,33 +16,60 @@ export function ImageSequenceCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [loadedCount, setLoadedCount] = useState(0)
   const [isLoaded, setIsLoaded] = useState(false)
+  
+  // Responsive Device Detection: Desktop (>= 768px) vs Mobile (< 768px)
+  const [isDesktop, setIsDesktop] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 768
+    }
+    return false
+  })
 
   const imagesRef = useRef<HTMLImageElement[]>([])
   const frameObjRef = useRef({ frame: 0 })
 
-  // Text overlay elements refs for GSAP ScrollTrigger opacity animations
-  const text1Ref = useRef<HTMLDivElement>(null)
-  const text2Ref = useRef<HTMLDivElement>(null)
-  const text3Ref = useRef<HTMLDivElement>(null)
+  // Editorial Story Overlay refs for Hero & 4 Milestones
+  const heroRef = useRef<HTMLDivElement>(null)
+  const m1Ref = useRef<HTMLDivElement>(null)
+  const m2Ref = useRef<HTMLDivElement>(null)
+  const m3Ref = useRef<HTMLDivElement>(null)
+  const m4Ref = useRef<HTMLDivElement>(null)
 
-  // 1. Asynchronous Image Preloader with caching
+  // Background color hex codes: Desktop #8C8D8A (studio grey) | Mobile #111111 (dark)
+  const activeBgColor = isDesktop ? '#8C8D8A' : '#111111'
+
+  // 1. Listen for window resize to swap mobile vs desktop mode
+  useEffect(() => {
+    const checkBreakpoint = () => {
+      const desktop = window.innerWidth >= 768
+      setIsDesktop(desktop)
+    }
+    checkBreakpoint()
+    window.addEventListener('resize', checkBreakpoint)
+    return () => window.removeEventListener('resize', checkBreakpoint)
+  }, [])
+
+  // 2. Preload frames:
+  // Mobile (< 768px) -> strictly loads from /mobileproductvid/
+  // Desktop (>= 768px) -> strictly loads from /desktopproductvid/
   useEffect(() => {
     let isMounted = true
     const images: HTMLImageElement[] = []
     let loaded = 0
+    setIsLoaded(false)
+    setLoadedCount(0)
 
-    // Register GSAP ScrollTrigger
     if (typeof window !== 'undefined') {
       gsap.registerPlugin(ScrollTrigger)
     }
 
-    // Dynamic file path generation pointing to /producatvid/
+    const targetFolder = isDesktop ? '/desktopproductvid' : '/mobileproductvid'
+
     for (let i = 1; i <= totalFrames; i++) {
       const img = new Image()
       const frameNumStr = String(i).padStart(3, '0')
-      
-      // Target directory /public/producatvid/ as specified
-      img.src = `/producatvid/frame_${i}.jpg`
+
+      img.src = `${targetFolder}/frame_${i}.jpg`
 
       img.onload = () => {
         if (!isMounted) return
@@ -55,8 +81,7 @@ export function ImageSequenceCanvas({
       }
 
       img.onerror = () => {
-        // Fallback to ezgif-frame-001.jpg if frame_X.jpg fails
-        img.src = `/producatvid/ezgif-frame-${frameNumStr}.jpg`
+        img.src = `${targetFolder}/ezgif-frame-${frameNumStr}.jpg`
         img.onload = () => {
           if (!isMounted) return
           loaded++
@@ -83,9 +108,9 @@ export function ImageSequenceCanvas({
     return () => {
       isMounted = false
     }
-  }, [totalFrames])
+  }, [totalFrames, isDesktop])
 
-  // 2. Render Frame Logic (object-fit: contain centered drawing)
+  // 3. Render Frame Logic with exact background color blending (#8C8D8A vs #111111)
   const renderFrame = (index: number) => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -108,11 +133,9 @@ export function ImageSequenceCanvas({
     ctx.save()
     ctx.scale(dpr, dpr)
 
-    // Background solid off-white (#F5F5F7)
-    ctx.fillStyle = '#F5F5F7'
+    ctx.fillStyle = activeBgColor
     ctx.fillRect(0, 0, rect.width, rect.height)
 
-    // Dynamic Object-Fit: Contain Centering Logic
     const imgRatio = img.naturalWidth / img.naturalHeight
     const canvasRatio = rect.width / rect.height
 
@@ -132,117 +155,96 @@ export function ImageSequenceCanvas({
     ctx.restore()
   }
 
-  // 3. GSAP ScrollTrigger Pinned Animation Setup
+  // 4. GSAP ScrollTrigger Pinned Animation & Editorial Story Milestones
   useEffect(() => {
     if (!isLoaded || !containerRef.current) return
 
-    // Initial render of first frame
     renderFrame(0)
 
     const ctx = gsap.context(() => {
-      // Main ScrollTrigger timeline scrubbing frame sequence
-      const tl = gsap.timeline({
-        scrollTrigger: {
-          trigger: containerRef.current,
-          start: 'top top',
-          end: '+=4500',
-          pin: true,
-          scrub: 0.5,
-          onUpdate: (self) => {
-            const currentFrame = Math.round(self.progress * (totalFrames - 1))
-            renderFrame(currentFrame)
-          },
+      ScrollTrigger.create({
+        trigger: containerRef.current,
+        start: 'top top',
+        end: '+=5500',
+        pin: true,
+        scrub: 0.5,
+        onUpdate: (self) => {
+          const progress = self.progress
+          const currentFrame = Math.round(progress * (totalFrames - 1))
+          renderFrame(currentFrame)
+
+          // --- HERO SECTION PUNCHY STATEMENT (0% - 14% SCROLL) ---
+          if (heroRef.current) {
+            if (progress <= 0.14) {
+              const op = 1 - progress / 0.12
+              const opacityVal = Math.max(0, Math.min(1, op))
+              heroRef.current.style.opacity = String(opacityVal)
+              heroRef.current.style.transform = `translate(-50%, -50%) translateY(${(1 - opacityVal) * -30}px)`
+            } else {
+              heroRef.current.style.opacity = '0'
+            }
+          }
+
+          // --- MILESTONE 1: THE SPACE-SAVING BENEFIT (14% - 36% SCROLL) ---
+          if (m1Ref.current) {
+            if (progress > 0.12 && progress <= 0.36) {
+              let op = 0
+              if (progress < 0.20) op = (progress - 0.12) / 0.08
+              else if (progress <= 0.30) op = 1
+              else op = (0.36 - progress) / 0.06
+              const opacityVal = Math.max(0, Math.min(1, op))
+              m1Ref.current.style.opacity = String(opacityVal)
+              m1Ref.current.style.transform = `translateY(${(1 - opacityVal) * 35}px)`
+            } else {
+              m1Ref.current.style.opacity = '0'
+            }
+          }
+
+          // --- MILESTONE 2: THE MECHANISM (36% - 60% SCROLL) ---
+          if (m2Ref.current) {
+            if (progress > 0.34 && progress <= 0.60) {
+              let op = 0
+              if (progress < 0.42) op = (progress - 0.34) / 0.08
+              else if (progress <= 0.52) op = 1
+              else op = (0.60 - progress) / 0.08
+              const opacityVal = Math.max(0, Math.min(1, op))
+              m2Ref.current.style.opacity = String(opacityVal)
+              m2Ref.current.style.transform = `translateY(${(1 - opacityVal) * 35}px)`
+            } else {
+              m2Ref.current.style.opacity = '0'
+            }
+          }
+
+          // --- MILESTONE 3: REAL-WORLD USE CASES (60% - 82% SCROLL) ---
+          if (m3Ref.current) {
+            if (progress > 0.58 && progress <= 0.82) {
+              let op = 0
+              if (progress < 0.66) op = (progress - 0.58) / 0.08
+              else if (progress <= 0.75) op = 1
+              else op = (0.82 - progress) / 0.07
+              const opacityVal = Math.max(0, Math.min(1, op))
+              m3Ref.current.style.opacity = String(opacityVal)
+              m3Ref.current.style.transform = `translateY(${(1 - opacityVal) * 35}px)`
+            } else {
+              m3Ref.current.style.opacity = '0'
+            }
+          }
+
+          // --- MILESTONE 4: THE FINAL PRODUCT (82% - 100% SCROLL) ---
+          if (m4Ref.current) {
+            if (progress > 0.80) {
+              const op = Math.min(1, (progress - 0.80) / 0.10)
+              const opacityVal = Math.max(0, Math.min(1, op))
+              m4Ref.current.style.opacity = String(opacityVal)
+              m4Ref.current.style.transform = `translateY(${(1 - opacityVal) * -20}px)`
+            } else {
+              m4Ref.current.style.opacity = '0'
+            }
+          }
         },
       })
-
-      // Frame Object Scrubbing
-      tl.to(frameObjRef.current, {
-        frame: totalFrames - 1,
-        ease: 'none',
-        duration: 1,
-      })
-
-      // 0% - 20% Scroll Text Overlay Animation
-      if (text1Ref.current) {
-        gsap.fromTo(
-          text1Ref.current,
-          { opacity: 0, y: 30 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.15,
-            scrollTrigger: {
-              trigger: containerRef.current,
-              start: 'top top',
-              end: '+=800',
-              scrub: true,
-            },
-          }
-        )
-        gsap.to(text1Ref.current, {
-          opacity: 0,
-          y: -30,
-          duration: 0.15,
-          scrollTrigger: {
-            trigger: containerRef.current,
-            start: '+=600',
-            end: '+=1000',
-            scrub: true,
-          },
-        })
-      }
-
-      // 40% - 60% Scroll Text Overlay Animation
-      if (text2Ref.current) {
-        gsap.fromTo(
-          text2Ref.current,
-          { opacity: 0, y: 30 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.15,
-            scrollTrigger: {
-              trigger: containerRef.current,
-              start: '+=1600',
-              end: '+=2200',
-              scrub: true,
-            },
-          }
-        )
-        gsap.to(text2Ref.current, {
-          opacity: 0,
-          y: -30,
-          duration: 0.15,
-          scrollTrigger: {
-            trigger: containerRef.current,
-            start: '+=2400',
-            end: '+=2900',
-            scrub: true,
-          },
-        })
-      }
-
-      // 80% - 100% Scroll Text Overlay Animation
-      if (text3Ref.current) {
-        gsap.fromTo(
-          text3Ref.current,
-          { opacity: 0, y: 30 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.15,
-            scrollTrigger: {
-              trigger: containerRef.current,
-              start: '+=3400',
-              end: '+=4200',
-              scrub: true,
-            },
-          }
-        )
-      }
     }, containerRef)
 
-    // Handle Window Resize
     const handleResize = () => renderFrame(Math.round(frameObjRef.current.frame))
     window.addEventListener('resize', handleResize)
 
@@ -250,80 +252,53 @@ export function ImageSequenceCanvas({
       ctx.revert()
       window.removeEventListener('resize', handleResize)
     }
-  }, [isLoaded, totalFrames])
+  }, [isLoaded, totalFrames, activeBgColor])
 
   return (
     <div
       ref={containerRef}
-      className="relative w-screen h-screen bg-[#F5F5F7] text-black overflow-hidden flex items-center justify-center"
+      className="relative w-screen h-screen overflow-hidden flex items-center justify-center transition-colors duration-500"
+      style={{ backgroundColor: activeBgColor }}
     >
-      {/* Sleek Minimal Preloader */}
+      {/* Preloader */}
       {!isLoaded && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-[#F5F5F7] text-black">
-          <div className="w-12 h-12 rounded-full border-2 border-black/20 border-t-black animate-spin mb-4" />
-          <span className="text-xs font-mono tracking-widest uppercase text-neutral-500 mb-2">
-            Pre-Loading Experience
+        <div
+          className="absolute inset-0 z-[100] flex flex-col items-center justify-center text-white"
+          style={{ backgroundColor: activeBgColor }}
+        >
+          <div className="w-12 h-12 rounded-full border-2 border-white/30 border-t-white animate-spin mb-4" />
+          <span className="text-xs font-mono tracking-widest uppercase text-white/80 mb-2">
+            Loading {isDesktop ? 'Desktop (/desktopproductvid)' : 'Mobile (/mobileproductvid)'} Experience
           </span>
-          <div className="w-56 h-1.5 bg-black/10 rounded-full overflow-hidden">
+          <div className="w-56 h-1.5 bg-white/20 rounded-full overflow-hidden">
             <div
-              className="h-full bg-black transition-all duration-150"
+              className="h-full bg-white transition-all duration-150"
               style={{ width: `${Math.round((loadedCount / totalFrames) * 100)}%` }}
             />
           </div>
-          <span className="text-[11px] font-mono text-neutral-400 mt-2">
+          <span className="text-[11px] font-mono text-white/60 mt-2">
             {loadedCount} / {totalFrames} FRAMES CACHED
           </span>
         </div>
       )}
 
-      {/* Perfectly Centered Canvas Wrapper */}
-      <div className="w-full h-full flex items-center justify-center">
+      {/* Dead-Center Canvas Wrapper */}
+      <div className="w-full h-full flex items-center justify-center z-10">
         <canvas
           ref={canvasRef}
           className="w-full h-full block pointer-events-none object-contain"
         />
       </div>
 
-      {/* --- NARRATIVE TEXT OVERLAYS --- */}
-      {/* 0% - 20% Overlay */}
-      <div
-        ref={text1Ref}
-        className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center pointer-events-none opacity-0"
-      >
-        <span className="text-xs md:text-sm font-mono tracking-[0.3em] uppercase text-neutral-500 mb-3 block">
-          EDITION 01 / HYDRO-COMPRESSED
-        </span>
-        <h1 className="text-4xl md:text-7xl lg:text-8xl font-display font-extrabold tracking-tight text-black leading-none max-w-5xl">
-          The Pocket-Sized Wardrobe.
-        </h1>
-      </div>
-
-      {/* 40% - 60% Overlay */}
-      <div
-        ref={text2Ref}
-        className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center pointer-events-none opacity-0"
-      >
-        <span className="text-xs md:text-sm font-mono tracking-[0.3em] uppercase text-blue-600 mb-3 block font-semibold">
-          HYDRO-EXPANSION ACTIVATION
-        </span>
-        <h2 className="text-4xl md:text-7xl lg:text-8xl font-display font-extrabold tracking-tight text-black leading-none max-w-4xl">
-          Just Add Water.
-        </h2>
-      </div>
-
-      {/* 80% - 100% Overlay */}
-      <div
-        ref={text3Ref}
-        className="absolute inset-0 z-20 flex flex-col items-center justify-center px-6 text-center pointer-events-none opacity-0"
-      >
-        <span className="text-xs md:text-sm font-mono tracking-[0.3em] uppercase text-emerald-600 mb-3 block font-semibold">
-          100% ORGANIC COTTON
-        </span>
-        <h2 className="text-3xl md:text-6xl lg:text-7xl font-display font-extrabold tracking-tight text-black leading-tight max-w-5xl">
-          100% Premium Cotton. <br />
-          <span className="text-neutral-500">Unfolds in Seconds.</span>
-        </h2>
-      </div>
+      {/* High-Information Editorial Scrollytelling Overlay */}
+      <EditorialStoryOverlay
+        heroRef={heroRef}
+        m1Ref={m1Ref}
+        m2Ref={m2Ref}
+        m3Ref={m3Ref}
+        m4Ref={m4Ref}
+        isDesktop={isDesktop}
+      />
     </div>
   )
 }

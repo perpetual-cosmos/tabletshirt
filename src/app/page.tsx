@@ -13,10 +13,10 @@ const ImageSequenceCanvas = Dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-screen h-screen flex items-center justify-center bg-[#F5F5F7]">
+      <div className="w-screen h-screen flex items-center justify-center bg-[#111111] md:bg-[#8C8D8A]">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-2 border-black border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-mono tracking-widest uppercase text-neutral-500">
+          <div className="w-10 h-10 border-2 border-white border-t-transparent rounded-full animate-spin" />
+          <span className="text-xs font-mono tracking-widest uppercase text-neutral-300">
             Initializing Canvas...
           </span>
         </div>
@@ -30,11 +30,11 @@ export default function Home() {
   const [isInterestOpen, setIsInterestOpen] = useState(false)
 
   return (
-    <main className="relative w-full bg-[#F5F5F7] text-black selection:bg-black selection:text-white">
+    <main className="relative w-full bg-[#111111] md:bg-[#8C8D8A] text-white selection:bg-white selection:text-black transition-colors duration-500">
       {/* --- INVISIBLE BRUTALIST HEADER (EDITION 01 / SPECS / AUDIO) --- */}
       <HeroHeader />
 
-      {/* --- FULLSCREEN PINNED GSAP CANVAS & NARRATIVE OVERLAY --- */}
+      {/* --- FULLSCREEN PINNED GSAP CANVAS & TECHNICAL SPEC OVERLAY --- */}
       <ImageSequenceCanvas totalFrames={240} />
 
       {/* --- SLEEK FROSTED-GLASS FLOATING DOCK (FIXED AT BOTTOM CENTER 2REM) --- */}
