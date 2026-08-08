@@ -19,7 +19,7 @@ export function ImageSequenceCanvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [loadedCount, setLoadedCount] = useState(0)
   const [isLoaded, setIsLoaded] = useState(false)
-  
+
   // Responsive Device Detection: Desktop (>= 768px) vs Mobile (< 768px)
   const [isDesktop, setIsDesktop] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -148,7 +148,9 @@ export function ImageSequenceCanvas({
     }
   }, [totalFrames, isDesktop])
 
-  // 3. Render Frame Logic with Nearest-Frame Fallback
+  const desktopBgRef = useRef<HTMLImageElement | null>(null)
+
+  // 3. Render Frame Logic with Nearest-Frame Fallback & Desktop Background Image
   const renderFrame = useCallback((index: number) => {
     const canvas = canvasRef.current
     if (!canvas) return
@@ -185,11 +187,28 @@ export function ImageSequenceCanvas({
     const dpr = window.devicePixelRatio || 1
     ctx.scale(dpr, dpr)
 
-    ctx.fillStyle = activeBgColor
-    ctx.fillRect(0, 0, rect.width, rect.height)
+    const canvasRatio = rect.width / rect.height
+
+    // Draw Desktop Background Image if loaded, otherwise fallback color
+    if (isDesktop && desktopBgRef.current && desktopBgRef.current.complete && desktopBgRef.current.naturalWidth > 0) {
+      const bgImg = desktopBgRef.current
+      const bgRatio = bgImg.naturalWidth / bgImg.naturalHeight
+      let bgW = rect.width
+      let bgH = rect.height
+      if (canvasRatio > bgRatio) {
+        bgH = rect.width / bgRatio
+      } else {
+        bgW = rect.height * bgRatio
+      }
+      const bgX = (rect.width - bgW) / 2
+      const bgY = (rect.height - bgH) / 2
+      ctx.drawImage(bgImg, bgX, bgY, bgW, bgH)
+    } else {
+      ctx.fillStyle = activeBgColor
+      ctx.fillRect(0, 0, rect.width, rect.height)
+    }
 
     const imgRatio = img.naturalWidth / img.naturalHeight
-    const canvasRatio = rect.width / rect.height
 
     let drawW = rect.width
     let drawH = rect.height
@@ -205,7 +224,21 @@ export function ImageSequenceCanvas({
 
     ctx.drawImage(img, drawX, drawY, drawW, drawH)
     ctx.restore()
-  }, [totalFrames, activeBgColor])
+  }, [totalFrames, activeBgColor, isDesktop])
+
+  // Load desktop background image
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const bgImg = new Image()
+      bgImg.src = '/desktopbackground.png'
+      bgImg.onload = () => {
+        desktopBgRef.current = bgImg
+        if (isDesktop) {
+          renderFrame(Math.round(frameObjRef.current.frame))
+        }
+      }
+    }
+  }, [isDesktop, renderFrame])
 
   // 4. ResizeObserver for smooth pixel sizing without re-allocation during scrub
   useEffect(() => {
@@ -337,18 +370,24 @@ export function ImageSequenceCanvas({
   return (
     <div
       ref={containerRef}
-      className="relative w-screen h-screen overflow-hidden flex items-center justify-center transition-colors duration-500"
-      style={{ backgroundColor: activeBgColor }}
+      className="relative w-screen h-screen overflow-hidden flex items-center justify-center transition-colors duration-500 bg-cover bg-center"
+      style={{
+        backgroundColor: activeBgColor,
+        backgroundImage: isDesktop ? 'url(/desktopbackground.png)' : 'none',
+      }}
     >
       {/* Preloader */}
       {!isLoaded && (
         <div
-          className="absolute inset-0 z-[100] flex flex-col items-center justify-center text-white"
-          style={{ backgroundColor: activeBgColor }}
+          className="absolute inset-0 z-[100] flex flex-col items-center justify-center text-white bg-cover bg-center"
+          style={{
+            backgroundColor: activeBgColor,
+            backgroundImage: isDesktop ? 'url(/desktopbackground.png)' : 'none',
+          }}
         >
           <div className="w-12 h-12 rounded-full border-2 border-white/30 border-t-white animate-spin mb-4" />
           <span className="text-xs font-mono tracking-widest uppercase text-white/80 mb-2">
-            Loading {isDesktop ? 'Desktop (/desktopproductvid)' : 'Mobile (/mobileproductvid)'} Experience
+            Loading {isDesktop ? 'Desktop' : 'Mobile'} Experience
           </span>
           <div className="w-56 h-1.5 bg-white/20 rounded-full overflow-hidden">
             <div
