@@ -31,7 +31,7 @@ export function EditorialStoryOverlay({
       {/* --- HERO SECTION PUNCHY STATEMENT (0% - 14% SCROLL) --- */}
       <div
         ref={heroRef}
-        className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center max-w-4xl pointer-events-none opacity-100 transition-opacity duration-150 z-50"
+        className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center w-[calc(100%-3rem)] max-w-4xl pointer-events-none opacity-100 transition-opacity duration-150 z-50 px-4 md:px-0"
       >
         <span className={`${overlineColor} text-xs md:text-sm mb-3 block`}>
           TABLETTSHIRT™ / THE HYDRO-COMPRESSED WARDROBE
@@ -53,7 +53,7 @@ export function EditorialStoryOverlay({
       {/* --- MILESTONE 1: THE SPACE-SAVING BENEFIT (14% - 36% SCROLL) --- */}
       <div
         ref={m1Ref}
-        className="absolute bottom-28 left-6 md:left-16 lg:left-24 max-w-2xl pointer-events-none opacity-0 transition-opacity duration-150 z-50"
+        className="absolute bottom-28 left-6 right-6 md:right-auto md:left-16 lg:left-24 max-w-2xl pointer-events-none opacity-0 transition-opacity duration-150 z-50"
       >
         <span className={`${overlineColor} text-xs md:text-sm mb-2 block`}>
           01 / FORM FACTOR & SPACE
@@ -70,7 +70,7 @@ export function EditorialStoryOverlay({
       {/* --- MILESTONE 2: THE MECHANISM (36% - 60% SCROLL) --- */}
       <div
         ref={m2Ref}
-        className="absolute top-1/3 left-6 md:left-16 lg:left-24 max-w-2xl pointer-events-none opacity-0 transition-opacity duration-150 z-50"
+        className="absolute top-1/3 left-6 right-6 md:right-auto md:left-16 lg:left-24 max-w-2xl pointer-events-none opacity-0 transition-opacity duration-150 z-50"
       >
         <span className={`${overlineColor} text-xs md:text-sm mb-2 block`}>
           02 / HYDRO-ACTIVATED EXPANSION
@@ -86,7 +86,7 @@ export function EditorialStoryOverlay({
       {/* --- MILESTONE 3: REAL-WORLD USE CASES (60% - 82% SCROLL) --- */}
       <div
         ref={m3Ref}
-        className="absolute top-1/2 right-6 md:right-16 lg:right-24 -translate-y-1/2 max-w-2xl text-left md:text-right pointer-events-none opacity-0 transition-opacity duration-150 z-50"
+        className="absolute top-1/2 left-6 right-6 md:left-auto md:right-16 lg:right-24 -translate-y-1/2 max-w-2xl text-left md:text-right pointer-events-none opacity-0 transition-opacity duration-150 z-50"
       >
         <span className={`${overlineColor} text-xs md:text-sm mb-2 block`}>
           03 / REAL-WORLD UTILITY
@@ -105,18 +105,21 @@ export function EditorialStoryOverlay({
       {/* --- MILESTONE 4: THE FINAL PRODUCT (82% - 100% SCROLL) --- */}
       <div
         ref={m4Ref}
-        className="absolute top-24 left-1/2 -translate-x-1/2 text-center max-w-4xl pointer-events-none opacity-0 transition-opacity duration-150 z-50"
+        className="absolute top-24 md:top-28 left-6 right-6 md:left-auto md:right-16 lg:right-24 max-w-2xl text-left md:text-right pointer-events-none opacity-0 transition-opacity duration-150 z-50"
       >
         <span className={`${overlineColor} text-xs md:text-sm mb-2 block`}>
           04 / PREMIUM GARMENT
         </span>
-        <h2 className={`text-5xl md:text-8xl lg:text-9xl font-display ${titleColor} leading-[0.95] mb-3`}>
+        <h2 className={`text-4xl md:text-7xl lg:text-8xl font-display ${titleColor} leading-[0.95] mb-3`}>
           Premium Comfort, <br />
           <span className={titleAccentColor}>Instantly.</span>
         </h2>
-        <p className={`${bodyColor} max-w-xl mx-auto`}>
+        <p className={`${bodyColor} max-w-lg ml-auto mb-2`}>
           100% Organic, breathable cotton. Unfolds completely wrinkle-free and ready to wear immediately.
         </p>
+        <div className={`flex flex-wrap gap-2 justify-start md:justify-end text-[11px] font-mono ${overlineColor} uppercase tracking-wider`}>
+          <span>100% ORGANIC</span> • <span>WRINKLE-FREE</span> • <span>READY TO WEAR</span>
+        </div>
       </div>
     </div>
   )

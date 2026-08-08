@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useRef, useEffect, useState } from 'react'
+import React, { useRef, useEffect, useState, useCallback } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { EditorialStoryOverlay } from '@/components/ui/EditorialStoryOverlay'
@@ -8,6 +8,9 @@ import { EditorialStoryOverlay } from '@/components/ui/EditorialStoryOverlay'
 interface ImageSequenceCanvasProps {
   totalFrames?: number
 }
+
+// Priority step for keyframe preloading (loads 1 out of 4 frames first for instant interactivity)
+const PRIORITY_STEP = 4
 
 export function ImageSequenceCanvas({
   totalFrames = 240,
@@ -49,13 +52,27 @@ export function ImageSequenceCanvas({
     return () => window.removeEventListener('resize', checkBreakpoint)
   }, [])
 
-  // 2. Preload frames:
-  // Mobile (< 768px) -> strictly loads from /mobileproductvid/
-  // Desktop (>= 768px) -> strictly loads from /desktopproductvid/
+  // Helper to load a single image with fallback src support
+  const loadImage = (index: number, targetFolder: string): Promise<HTMLImageElement> => {
+    return new Promise((resolve) => {
+      const img = new Image()
+      const frameIndex = index + 1 // 1-indexed filenames
+      const frameNumStr = String(frameIndex).padStart(3, '0')
+
+      img.src = `${targetFolder}/frame_${frameIndex}.jpg`
+
+      img.onload = () => resolve(img)
+      img.onerror = () => {
+        img.src = `${targetFolder}/ezgif-frame-${frameNumStr}.jpg`
+        img.onload = () => resolve(img)
+        img.onerror = () => resolve(img)
+      }
+    })
+  }
+
+  // 2. Progressive 2-Phase Preloading: Priority Keyframes First -> Background Fill
   useEffect(() => {
     let isMounted = true
-    const images: HTMLImageElement[] = []
-    let loaded = 0
     setIsLoaded(false)
     setLoadedCount(0)
 
@@ -64,73 +81,108 @@ export function ImageSequenceCanvas({
     }
 
     const targetFolder = isDesktop ? '/desktopproductvid' : '/mobileproductvid'
+    const images: HTMLImageElement[] = new Array(totalFrames)
 
-    for (let i = 1; i <= totalFrames; i++) {
-      const img = new Image()
-      const frameNumStr = String(i).padStart(3, '0')
-
-      img.src = `${targetFolder}/frame_${i}.jpg`
-
-      img.onload = () => {
-        if (!isMounted) return
-        loaded++
-        setLoadedCount(loaded)
-        if (loaded === totalFrames) {
-          setIsLoaded(true)
-        }
-      }
-
-      img.onerror = () => {
-        img.src = `${targetFolder}/ezgif-frame-${frameNumStr}.jpg`
-        img.onload = () => {
-          if (!isMounted) return
-          loaded++
-          setLoadedCount(loaded)
-          if (loaded === totalFrames) {
-            setIsLoaded(true)
-          }
-        }
-        img.onerror = () => {
-          if (!isMounted) return
-          loaded++
-          setLoadedCount(loaded)
-          if (loaded === totalFrames) {
-            setIsLoaded(true)
-          }
-        }
-      }
-
-      images.push(img)
+    // Identify priority keyframe indices
+    const priorityIndices: number[] = []
+    for (let i = 0; i < totalFrames; i += PRIORITY_STEP) {
+      priorityIndices.push(i)
+    }
+    if (priorityIndices[priorityIndices.length - 1] !== totalFrames - 1) {
+      priorityIndices.push(totalFrames - 1)
     }
 
-    imagesRef.current = images
+    const remainingIndices: number[] = []
+    for (let i = 0; i < totalFrames; i++) {
+      if (!priorityIndices.includes(i)) {
+        remainingIndices.push(i)
+      }
+    }
+
+    let loadedPriority = 0
+    let totalLoaded = 0
+
+    // Phase 1: Priority Keyframes
+    priorityIndices.forEach((idx) => {
+      loadImage(idx, targetFolder).then((img) => {
+        if (!isMounted) return
+        images[idx] = img
+        loadedPriority++
+        totalLoaded++
+        setLoadedCount(totalLoaded)
+
+        // Once all priority keyframes load, mark interactive!
+        if (loadedPriority === priorityIndices.length) {
+          imagesRef.current = images
+          setIsLoaded(true)
+
+          // Phase 2: Background Fill remaining intermediate frames in micro-batches
+          const loadRemainingInBatches = (batchIndex: number) => {
+            if (!isMounted || batchIndex >= remainingIndices.length) return
+            const batchSize = 6
+            const batch = remainingIndices.slice(batchIndex, batchIndex + batchSize)
+
+            Promise.all(batch.map((i) => loadImage(i, targetFolder))).then((loadedImgs) => {
+              if (!isMounted) return
+              batch.forEach((i, bIdx) => {
+                images[i] = loadedImgs[bIdx]
+                totalLoaded++
+              })
+              setLoadedCount(totalLoaded)
+
+              if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+                window.requestIdleCallback(() => loadRemainingInBatches(batchIndex + batchSize))
+              } else {
+                setTimeout(() => loadRemainingInBatches(batchIndex + batchSize), 20)
+              }
+            })
+          }
+
+          loadRemainingInBatches(0)
+        }
+      })
+    })
 
     return () => {
       isMounted = false
     }
   }, [totalFrames, isDesktop])
 
-  // 3. Render Frame Logic with exact background color blending (#8C8D8A vs #111111)
-  const renderFrame = (index: number) => {
+  // 3. Render Frame Logic with Nearest-Frame Fallback
+  const renderFrame = useCallback((index: number) => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
     const frameIndex = Math.min(totalFrames - 1, Math.max(0, index))
-    const img = imagesRef.current[frameIndex]
+    let img = imagesRef.current[frameIndex]
+
+    // Fallback: If target frame isn't loaded yet, find nearest loaded frame
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      let nearestDist = Infinity
+      let nearestImg: HTMLImageElement | null = null
+
+      for (let i = 0; i < imagesRef.current.length; i++) {
+        const candidate = imagesRef.current[i]
+        if (candidate && candidate.complete && candidate.naturalWidth > 0) {
+          const dist = Math.abs(i - frameIndex)
+          if (dist < nearestDist) {
+            nearestDist = dist
+            nearestImg = candidate
+          }
+        }
+      }
+      if (nearestImg) img = nearestImg
+    }
 
     if (!img || !img.complete || img.naturalWidth === 0) return
 
-    const dpr = window.devicePixelRatio || 1
     const rect = canvas.getBoundingClientRect()
-
-    if (canvas.width !== rect.width * dpr || canvas.height !== rect.height * dpr) {
-      canvas.width = rect.width * dpr
-      canvas.height = rect.height * dpr
-    }
+    if (rect.width === 0 || rect.height === 0) return
 
     ctx.save()
+    const dpr = window.devicePixelRatio || 1
     ctx.scale(dpr, dpr)
 
     ctx.fillStyle = activeBgColor
@@ -153,9 +205,40 @@ export function ImageSequenceCanvas({
 
     ctx.drawImage(img, drawX, drawY, drawW, drawH)
     ctx.restore()
-  }
+  }, [totalFrames, activeBgColor])
 
-  // 4. GSAP ScrollTrigger Pinned Animation & Editorial Story Milestones
+  // 4. ResizeObserver for smooth pixel sizing without re-allocation during scrub
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const updateCanvasSize = () => {
+      const dpr = window.devicePixelRatio || 1
+      const rect = canvas.getBoundingClientRect()
+      const newWidth = Math.round(rect.width * dpr)
+      const newHeight = Math.round(rect.height * dpr)
+
+      if (canvas.width !== newWidth || canvas.height !== newHeight) {
+        canvas.width = newWidth
+        canvas.height = newHeight
+        renderFrame(Math.round(frameObjRef.current.frame))
+      }
+    }
+
+    updateCanvasSize()
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateCanvasSize()
+    })
+
+    if (canvas.parentElement) {
+      resizeObserver.observe(canvas.parentElement)
+    }
+
+    return () => resizeObserver.disconnect()
+  }, [renderFrame])
+
+  // 5. GSAP ScrollTrigger Pinned Animation & Editorial Story Milestones
   useEffect(() => {
     if (!isLoaded || !containerRef.current) return
 
@@ -171,6 +254,7 @@ export function ImageSequenceCanvas({
         onUpdate: (self) => {
           const progress = self.progress
           const currentFrame = Math.round(progress * (totalFrames - 1))
+          frameObjRef.current.frame = currentFrame
           renderFrame(currentFrame)
 
           // --- HERO SECTION PUNCHY STATEMENT (0% - 14% SCROLL) ---
@@ -224,7 +308,7 @@ export function ImageSequenceCanvas({
               else op = (0.82 - progress) / 0.07
               const opacityVal = Math.max(0, Math.min(1, op))
               m3Ref.current.style.opacity = String(opacityVal)
-              m3Ref.current.style.transform = `translateY(${(1 - opacityVal) * 35}px)`
+              m3Ref.current.style.transform = `translateY(calc(-50% + ${(1 - opacityVal) * 35}px))`
             } else {
               m3Ref.current.style.opacity = '0'
             }
@@ -245,14 +329,10 @@ export function ImageSequenceCanvas({
       })
     }, containerRef)
 
-    const handleResize = () => renderFrame(Math.round(frameObjRef.current.frame))
-    window.addEventListener('resize', handleResize)
-
     return () => {
       ctx.revert()
-      window.removeEventListener('resize', handleResize)
     }
-  }, [isLoaded, totalFrames, activeBgColor])
+  }, [isLoaded, totalFrames, renderFrame])
 
   return (
     <div
